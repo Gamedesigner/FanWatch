@@ -1,0 +1,8 @@
+*.exe
+*.pdb
+*.log
+*.csv
+whitelist.txt
+FanWatch.v1.cs
+dist/
+.vs/
