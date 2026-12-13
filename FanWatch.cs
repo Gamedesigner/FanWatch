@@ -18,7 +18,7 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("FanWatch")]
 [assembly: System.Reflection.AssemblyCompany("Ron Millar")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 Ron Millar (original creator of FanWatch)")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.0.1.0")]
 
 class Row { public string Name; public int Count; public double Cpu, Gpu, DCpu, DGpu; public int Flag; public string Reason; public double Score { get { return Cpu + Gpu; } } public double DScore { get { return DCpu + DGpu; } } }
 class FlagEvent {

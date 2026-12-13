@@ -48,6 +48,68 @@ static class Details {
         finally { CloseHandle(h); }
     }
 
+    // Keep the same handles through confirmation so a recycled PID cannot redirect the action.
+    public sealed class EndTargets : IDisposable {
+        const uint Query = 0x1000, Terminate = 1, Synchronize = 0x100000;
+        [DllImport("kernel32.dll")] static extern bool IsProcessCritical(IntPtr handle, out bool critical);
+        [DllImport("kernel32.dll")] static extern bool ProcessIdToSessionId(int pid, out int session);
+        [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr handle, uint code);
+        [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle, uint ms);
+        readonly List<IntPtr> handles = new List<IntPtr>();
+        public readonly int[] Pids;
+        public readonly string Image;
+        public bool Allowed { get; private set; }
+        readonly bool canEnd;
+
+        static bool Safe(IntPtr handle, string image) {
+            bool critical;
+            if (!IsProcessCritical(handle, out critical) || critical || WaitForSingleObject(handle, 0) != 258) return false;
+            var path = new StringBuilder(1024);
+            int size = path.Capacity;
+            return QueryFullProcessImageName(handle, 0, path, ref size)
+                && string.Equals(path.ToString(), image, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public EndTargets(FlagEvent e, bool forConfirmation) {
+            canEnd = forConfirmation;
+            Image = e.Path;
+            Pids = e.Pids.Distinct().ToArray();
+            try {
+                if (e.Demo || !e.Running || Pids.Length == 0 || string.IsNullOrEmpty(Image)
+                    || !string.Equals(Path.GetFileNameWithoutExtension(Image), e.Name, StringComparison.OrdinalIgnoreCase)
+                    || sysNames.Contains(e.Name, StringComparer.OrdinalIgnoreCase)) return;
+                string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                if (string.IsNullOrEmpty(windows) || Image.StartsWith(windows.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) return;
+                using (var self = Process.GetCurrentProcess()) {
+                    foreach (int pid in Pids) {
+                        if (pid <= 4 || pid == self.Id) return;
+                        IntPtr h = OpenProcess(Query | Synchronize | (forConfirmation ? Terminate : 0u), false, pid);
+                        if (h == IntPtr.Zero) return;
+                        handles.Add(h);
+                        int session;
+                        if (!ProcessIdToSessionId(pid, out session) || session == 0 || session != self.SessionId || !Safe(h, Image)) return;
+                    }
+                }
+                Allowed = true;
+            } catch { Allowed = false; }
+        }
+
+        public int EndConfirmed() {
+            if (!Allowed || !canEnd) return 0;
+            Allowed = false;
+            int ended = 0;
+            foreach (IntPtr h in handles)
+                if (Safe(h, Image) && TerminateProcess(h, 1) && WaitForSingleObject(h, 2000) == 0) ended++;
+            return ended;
+        }
+
+        public void Dispose() {
+            Allowed = false;
+            foreach (IntPtr h in handles) CloseHandle(h);
+            handles.Clear();
+        }
+    }
+
     public static string ProperCase(string p) {
         try {
             if (string.IsNullOrEmpty(p) || !File.Exists(p)) return p;
@@ -199,7 +261,7 @@ static class Details {
         sb.AppendLine(); sb.AppendLine("Likely: " + e.Likely); sb.AppendLine();
         sb.AppendLine("PID(s): " + (e.Pids.Count > 0 ? string.Join(", ", e.Pids.Select(x => x.ToString()).ToArray()) : "unknown"));
         sb.AppendLine("Path: " + (e.Path ?? (e.Running ? "unreadable (needs admin)" : "not recorded")));
-        sb.AppendLine("Command line: " + (e.Cmd ?? "unreadable"));
+        sb.AppendLine("Command line: [omitted for privacy]");
         sb.AppendLine("Parent: " + (e.ParentName != null ? e.ParentName + " (PID " + e.ParentPid + ")" : "unknown"));
         sb.AppendLine("Started: " + D(e.Start) + (e.Running && e.Start != DateTime.MinValue ? "   uptime " + Uptime(e.Start) : ""));
         sb.AppendLine("Signature: " + (e.Sig ?? "unknown") + (e.Signer != null ? "   signer: " + e.Signer : ""));

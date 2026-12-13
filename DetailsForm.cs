@@ -73,7 +73,8 @@ class DetailsForm : Form {
         bool dirOk = e.Path != null && Directory.Exists(Path.GetDirectoryName(e.Path));
         bool fileOk = e.Path != null && File.Exists(e.Path);
         bOpen.Enabled = e.Demo || dirOk; bVt.Enabled = e.Demo || fileOk;
-        bTrust.Enabled = e.Path != null && !Sampler.IsTrusted(e.Path); bEnd.Enabled = e.Running;
+        bTrust.Enabled = e.Path != null && !Sampler.IsTrusted(e.Path); using (var targets = new Details.EndTargets(e, false)) bEnd.Enabled = targets.Allowed;
+        bEnd.Text = e.Running && !bEnd.Enabled ? "End blocked" : "End process";
         bTrust.Text = e.Path != null && Sampler.IsTrusted(e.Path) ? "Trusted" : "Trust this path";
     }
     void Say(string s) { status.Text = s; }
@@ -246,7 +247,7 @@ class DetailsForm : Form {
             else Say("File location not available.");
         } catch (Exception ex) { Say(ex.Message); }
     }
-    void DoCopy() { try { Clipboard.SetText(Details.Describe(e)); Say("Details copied to clipboard."); } catch (Exception ex) { Say("Copy failed: " + ex.Message); } }
+    void DoCopy() { try { Clipboard.SetText(Details.Describe(e)); Say("Copied without command line. Check paths before sharing."); } catch (Exception ex) { Say("Copy failed: " + ex.Message); } }
     void DoSearch() {
         try {
             string nm = e.Path != null ? Path.GetFileName(e.Path) : e.Name;
@@ -279,18 +280,19 @@ class DetailsForm : Form {
         Sampler.AddTrust(e.Path); Say("Trusted. FanWatch will stop flagging this file."); UpdateButtons(); body.Invalidate();
     }
     void DoEnd() {
-        if (e.Demo) { Say("Demo entry - nothing to end."); return; }
-        if (e.Pids.Count == 0) return;
-        bool win = e.Path != null && e.Path.ToLowerInvariant().StartsWith((Environment.GetEnvironmentVariable("SystemRoot") ?? "C:\\Windows").ToLowerInvariant());
-        string msg = "End " + e.Pids.Count + " process" + (e.Pids.Count > 1 ? "es" : "") + " named " + e.Name + " (PID " + string.Join(", ", e.Pids.Select(x => x.ToString()).ToArray()) + ")?\n\nUnsaved work in it will be lost." +
-            (win ? "\n\nWARNING: this lives in the Windows folder - ending it can destabilise Windows." : "");
-        if (MessageBox.Show(this, msg, "End process", MessageBoxButtons.YesNo, win ? MessageBoxIcon.Warning : MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-        int ok = 0, fail = 0;
-        foreach (int pid in e.Pids.ToList()) {
-            try { using (var p = Process.GetProcessById(pid)) { if (!string.Equals(p.ProcessName, e.Name, StringComparison.OrdinalIgnoreCase)) { fail++; continue; } p.Kill(); p.WaitForExit(2000); ok++; } }
-            catch { fail++; }
+        using (var targets = new Details.EndTargets(e, true)) {
+            if (!targets.Allowed) {
+                Say("Blocked. A process is protected or could not be verified.");
+                return;
+            }
+            string msg = "End all listed instances of " + targets.Image + "?\n\nPID(s) " +
+                string.Join(", ", targets.Pids.Select(x => x.ToString()).ToArray()) +
+                "\n\nUnsaved work will be lost.";
+            if (MessageBox.Show(this, msg, "End process", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            int ended = targets.EndConfirmed();
+            Say("Ended " + ended + " of " + targets.Pids.Length + " process(es).");
         }
-        Say("Ended " + ok + " process(es)" + (fail > 0 ? ", " + fail + " could not be ended (access denied or already gone)." : "."));
         RefreshAsync();
     }
 }

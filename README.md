@@ -19,15 +19,17 @@ Designed for 64-bit Windows 10 and 11 with .NET Framework 4.8. GPU usage by proc
 
 ## Investigating a flag
 
-Click a highlighted row or log entry to inspect the program, its location and why it was flagged. A flag is a clue. Legitimate programs can trigger alerts. Ending a process can lose unsaved work. Only use **Trust this path** for locations you recognize.
+Click a highlighted row or log entry to inspect the program, its location and why it was flagged. A flag is a clue. Legitimate programs can trigger alerts. Ending a process can lose unsaved work. FanWatch blocks the whole selection if any instance is critical, in the Windows folder, outside your interactive session, or cannot be verified. Check the path and process IDs before confirming. Only use **Trust this path** for locations you recognize.
 
-FanWatch keeps history.csv, flags.log and whitelist.txt beside the executable. They can contain program names and personal paths. Keep them private. Copied details can also include command-line arguments. Close FanWatch and delete its folder to uninstall it and remove the local data.
+FanWatch keeps history.csv, flags.log and whitelist.txt beside the executable. They can contain program names and personal paths. Keep them private. The details window may show sensitive command-line arguments. **Copy details** omits the command line. Review paths and program names before sharing a report. Close FanWatch and delete its folder to uninstall it and remove the local data.
 
 **Search the web** sends the file name to Google. **Check on VirusTotal** opens a search for the file's SHA-256 hash. These actions and the optional Stripe links open in your browser when selected.
 
 ## Build from source
 
 Run `build.cmd` in the source folder on 64-bit Windows with the .NET Framework compiler installed. It creates `FanWatch.exe` using Windows Forms and built-in framework libraries.
+
+Run `test.cmd` to check report privacy and process safeguards. The test creates and ends its own temporary child process.
 
 ## Credits and license
 
