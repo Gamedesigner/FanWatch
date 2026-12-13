@@ -6,3 +6,7 @@ whitelist.txt
 FanWatch.v1.cs
 dist/
 .vs/
+*.pfx
+*.p12
+*.key
+signing-metadata.json

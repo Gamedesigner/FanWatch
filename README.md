@@ -11,7 +11,7 @@
 ## Get started
 
 1. Extract the ZIP into a writable folder, such as Documents\FanWatch.
-2. Run **FanWatch.exe**. No installer or administrator privileges are required. The executable is unsigned, so Windows may display a publisher warning.
+2. Run **FanWatch.exe**. No installer or administrator privileges are required. Check the release notes for signing status. To inspect a signed download, right-click the extracted executable and open **Properties → Digital Signatures → Details**. Look for **Ronald Millar** and a valid signature.
 3. Check the **Blame Board** for the busiest programs. CPU is a percentage of all logical processors. GPU shows the busiest engine for each program, so the numbers can overlap.
 4. Click **History** on the left to investigate a spike. Minimize to keep sampling in the system tray. Double-click the tray icon to restore the window or right-click it to exit.
 
@@ -19,7 +19,9 @@ Designed for 64-bit Windows 10 and 11 with .NET Framework 4.8. GPU usage by proc
 
 ## Investigating a flag
 
-Click a highlighted row or log entry to inspect the program, its location and why it was flagged. A flag is a clue. Legitimate programs can trigger alerts. Ending a process can lose unsaved work. FanWatch blocks the whole selection if any instance is critical, in the Windows folder, outside your interactive session, or cannot be verified. Check the path and process IDs before confirming. Only use **Trust this path** for locations you recognize.
+Click a highlighted row or log entry to inspect the program, its location and why it was flagged. A flag is a clue. Legitimate programs can trigger alerts. Ending a process can lose unsaved work. FanWatch blocks the whole selection if any instance is critical, in the Windows folder, outside your interactive session, or cannot be verified. Check the path and process IDs before confirming. **Mute this path** suppresses future alerts for that path, including replacement files. It does not certify the file or its publisher. Remove the entry from whitelist.txt and restart FanWatch to undo.
+
+FanWatch uses Windows Authenticode policy to check the file on disk. It checks embedded signatures and searches installed Windows catalogs when an embedded signature is absent. Verification uses cached Windows trust and revocation data. Missing information can leave the result unknown. A valid signature identifies a publisher and checks integrity. It cannot prove the program is safe.
 
 FanWatch keeps history.csv, flags.log and whitelist.txt beside the executable. They can contain program names and personal paths. Keep them private. The details window may show sensitive command-line arguments. **Copy details** omits the command line. Review paths and program names before sharing a report. Close FanWatch and delete its folder to uninstall it and remove the local data.
 
@@ -29,7 +31,7 @@ FanWatch keeps history.csv, flags.log and whitelist.txt beside the executable. T
 
 Run `build.cmd` in the source folder on 64-bit Windows with the .NET Framework compiler installed. It creates `FanWatch.exe` using Windows Forms and built-in framework libraries.
 
-Run `test.cmd` to check report privacy and process safeguards. The test creates and ends its own temporary child process.
+Run `test.cmd` to check signatures, report privacy and process safeguards. The test creates and ends its own temporary child process.
 
 ## Credits and license
 

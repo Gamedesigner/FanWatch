@@ -46,7 +46,7 @@ class DetailsForm : Form {
         body.Location = new Point(0, 0); body.BackColor = Bg; body.Paint += OnPaintBody; scroller.Controls.Add(body);
         bar.Dock = DockStyle.Bottom; bar.Height = (int)(116 * sc); bar.BackColor = Color.FromArgb(17, 21, 28); Controls.Add(bar);
         bOpen = MkBtn("Open file location", delegate { DoOpen(); }); bCopy = MkBtn("Copy details", delegate { DoCopy(); }); bSearch = MkBtn("Search the web", delegate { DoSearch(); });
-        bVt = MkBtn("Check on VirusTotal", delegate { DoVt(); }); bTrust = MkBtn("Trust this path", delegate { DoTrust(); }); bEnd = MkBtn("End process", delegate { DoEnd(); });
+        bVt = MkBtn("Check on VirusTotal", delegate { DoVt(); }); bTrust = MkBtn("Mute this path", delegate { DoTrust(); }); bEnd = MkBtn("End process", delegate { DoEnd(); });
         bEnd.ForeColor = Color.FromArgb(255, 120, 110);
         status.ForeColor = Mut; status.Font = new Font("Segoe UI", 8.5f); status.AutoEllipsis = true; status.BackColor = Color.Transparent; bar.Controls.Add(status);
         PlaceBar();
@@ -75,7 +75,7 @@ class DetailsForm : Form {
         bOpen.Enabled = e.Demo || dirOk; bVt.Enabled = e.Demo || fileOk;
         bTrust.Enabled = e.Path != null && !Sampler.IsTrusted(e.Path); using (var targets = new Details.EndTargets(e, false)) bEnd.Enabled = targets.Allowed;
         bEnd.Text = e.Running && !bEnd.Enabled ? "End blocked" : "End process";
-        bTrust.Text = e.Path != null && Sampler.IsTrusted(e.Path) ? "Trusted" : "Trust this path";
+        bTrust.Text = e.Path != null && Sampler.IsTrusted(e.Path) ? "Muted" : "Mute this path";
     }
     void Say(string s) { status.Text = s; }
 
@@ -145,7 +145,7 @@ class DetailsForm : Form {
             using (var b = new SolidBrush(lc)) G.FillEllipse(b, 18, Y, 38, 38);
             Str(e.Level == 2 ? "!" : "?", fH, Color.FromArgb(20, 20, 20), new RectangleF(18, Y + 6, 38, 30), sfC);
             Str(e.Name, fH, Tx, new RectangleF(66, Y - 2, lw - 66 - 130, 28), sfE);
-            string chip = trusted ? "TRUSTED" : e.Level == 2 ? "SUSPICIOUS" : "ODD"; Color cc = trusted ? Grn : lc;
+            string chip = trusted ? "MUTED" : e.Level == 2 ? "SUSPICIOUS" : "ODD"; Color cc = trusted ? Grn : lc;
             var cr = new RectangleF(lw - 18 - 100, Y + 2, 100, 20);
             using (var b = new SolidBrush(Color.FromArgb(40, cc))) G.FillRectangle(b, cr);
             using (var p = new Pen(cc)) G.DrawRectangle(p, cr.X, cr.Y, cr.Width, cr.Height);
@@ -193,7 +193,7 @@ class DetailsForm : Form {
         KV("Started", e.Start == DateTime.MinValue ? null : Dt(e.Start) + (e.Running ? "   (up " + Details.Uptime(e.Start) + ")" : ""), fV, Tx);
 
         Sec("FILE");
-        Color sg = e.Sig == null ? Mut : e.Sig.StartsWith("Signed - certificate chain") ? Grn : e.Sig.StartsWith("Signed") ? Amb : e.Sig.StartsWith("Unsigned") ? Red : Tx;
+        Color sg = e.Sig == null ? Mut : e.Sig.StartsWith("Verified - ") ? Grn : e.Sig.StartsWith("Invalid") || e.Sig.StartsWith("Untrusted") ? Red : Amb;
         KV("Signature", e.Sig, fVB, sg);
         KV("Signer", e.Signer, fV, Tx);
         KV("Company", e.Company, fV, Tx);
@@ -202,8 +202,8 @@ class DetailsForm : Form {
         KV("Size", e.Size >= 0 ? Details.Size(e.Size) : null, fV, Tx);
         KV("Created", Dt(e.Created), fV, Tx);
         KV("Modified", Dt(e.Modified), fV, Tx);
-        float nh = TextH("Signature check reads the embedded Authenticode signature only (it does not re-hash the file).", fS, lw - 36);
-        if (Dr) Str("Signature check reads the embedded Authenticode signature only (it does not re-hash the file).", fS, Mut, new RectangleF(18, Y + 2, lw - 36, nh + 4), sfL);
+        float nh = TextH("Windows checks the file on disk using cached trust data. A verified signature does not guarantee safety.", fS, lw - 36);
+        if (Dr) Str("Windows checks the file on disk using cached trust data. A verified signature does not guarantee safety.", fS, Mut, new RectangleF(18, Y + 2, lw - 36, nh + 4), sfL);
         Y += nh + 14;
     }
 
@@ -276,8 +276,8 @@ class DetailsForm : Form {
     }
     void DoTrust() {
         if (e.Path == null) return;
-        if (MessageBox.Show(this, "Stop flagging this program?\n\n" + e.Path + "\n\nIt will be added to whitelist.txt next to FanWatch.exe (delete the line to undo).", "Trust this path", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-        Sampler.AddTrust(e.Path); Say("Trusted. FanWatch will stop flagging this file."); UpdateButtons(); body.Invalidate();
+        if (MessageBox.Show(this, "Stop flagging this program?\n\n" + e.Path + "\n\nThis also mutes replacement files at this path. It does not verify the publisher. Remove the path from whitelist.txt and restart to undo.", "Mute this path", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        Sampler.AddTrust(e.Path); Say("Alerts muted for this path."); UpdateButtons(); body.Invalidate();
     }
     void DoEnd() {
         using (var targets = new Details.EndTargets(e, true)) {

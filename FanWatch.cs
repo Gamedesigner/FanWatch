@@ -8,8 +8,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -18,7 +16,7 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("FanWatch")]
 [assembly: System.Reflection.AssemblyCompany("Ron Millar")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 Ron Millar (original creator of FanWatch)")]
-[assembly: System.Reflection.AssemblyVersion("1.0.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
 
 class Row { public string Name; public int Count; public double Cpu, Gpu, DCpu, DGpu; public int Flag; public string Reason; public double Score { get { return Cpu + Gpu; } } public double DScore { get { return DCpu + DGpu; } } }
 class FlagEvent {
@@ -100,7 +98,12 @@ class Sampler {
     PerformanceCounterCategory gpuCat, thCat;
     int sampleNo;
     Dictionary<int, string[]> pathCache = new Dictionary<int, string[]>();
-    Dictionary<string, int> sigCache = new Dictionary<string, int>();
+    sealed class SignatureSample {
+        public DateTime Written, Expires;
+        public long Size;
+        public Authenticode.Result Result;
+    }
+    readonly Dictionary<string, SignatureSample> sigCache = new Dictionary<string, SignatureSample>();
     Dictionary<string, Track> tracks = new Dictionary<string, Track>();
     static string Norm(string s) { s = s.ToLowerInvariant().TrimEnd('\\'); return s + "\\"; }
     static readonly string winDir = Norm(Environment.GetEnvironmentVariable("SystemRoot") ?? "C:\\Windows");
@@ -234,12 +237,19 @@ class Sampler {
         if (p.StartsWith(progData) && p.IndexOf('\\', progData.Length) < 0) return true;
         return false;
     }
-    int Sig(string p) {
-        int v; if (sigCache.TryGetValue(p, out v)) return v;
-        try { X509Certificate.CreateFromSignedFile(p); v = 1; }
-        catch (CryptographicException) { v = 0; }
-        catch { v = -1; }
-        sigCache[p] = v; return v;
+    // Short-lived hints for the sampler only. Opening a detail card always rechecks.
+    Authenticode.Result Sig(string path) {
+        try {
+            var file = new FileInfo(path);
+            SignatureSample entry;
+            if (sigCache.TryGetValue(path, out entry) && entry.Expires > DateTime.UtcNow
+                && entry.Written == file.LastWriteTimeUtc && entry.Size == file.Length) return entry.Result;
+            if (sigCache.Count >= 256) sigCache.Clear();
+            entry = new SignatureSample { Written = file.LastWriteTimeUtc, Size = file.Length,
+                Expires = DateTime.UtcNow.AddMinutes(1), Result = Authenticode.Check(path) };
+            sigCache[path] = entry;
+            return entry.Result;
+        } catch { return null; }
     }
     static string Short(string p) { return p.Length > 58 ? "..." + p.Substring(p.Length - 55) : p; }
     static string Fmt(double cores, double gb) {
@@ -266,12 +276,13 @@ class Sampler {
         string load = Fmt(cr, gb);
         if (In(sysNames, ln) && p != null && !p.StartsWith(winDir)) add(2, "Named like a Windows process but runs from " + Short(p));
         else if (p != null && tier == 0 && LookAlike(ln)) add(2, "Name imitates a Windows process");
+        var sig = (p != null && mod && t.Mod >= 10) ? Sig(p) : null;
+        if (sig != null && sig.Failed) add(2, sig.Label);
         if (tier == 2) {
             if (t.ExtIdle >= 600) add(1, "Extreme load (" + load + ") for " + Mins(t.ExtIdle) + " while you're away");
         } else {
             bool odd = p != null && IsOdd(p);
-            int sig = (p != null && (mod || hi)) ? Sig(p) : -1;
-            bool uns = sig == 0;
+            bool uns = sig != null && sig.Label.StartsWith("Unsigned");
             if (odd && t.Mod >= 60) add(uns ? 2 : 1, "Runs from " + Short(p) + " using " + load);
             if (uns && t.Hi >= 120) add(odd ? 2 : 1, "Unsigned program using " + load + " for " + Mins(t.Hi));
             if (t.IdleHi >= (tier == 1 ? 300 : 120)) add((odd || uns) ? 2 : 1, "High load (" + load + ") for " + Mins(t.IdleHi) + " while you're away");

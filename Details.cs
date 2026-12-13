@@ -8,7 +8,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -170,23 +169,10 @@ static class Details {
     }
 
     static void SigData(FlagEvent e) {
-        if (e.Path == null) return;
-        if (!File.Exists(e.Path)) { if (e.Sig == null) e.Sig = "File no longer exists"; return; }
-        try {
-            var c = X509Certificate.CreateFromSignedFile(e.Path);
-            var c2 = new X509Certificate2(c);
-            e.Signer = c2.GetNameInfo(X509NameType.SimpleName, false);
-            using (var ch = new X509Chain()) {
-                ch.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck; ch.ChainPolicy.UrlRetrievalTimeout = TimeSpan.FromSeconds(3);
-                if (ch.Build(c2)) e.Sig = "Signed - certificate chain valid";
-                else if (ch.ChainStatus.Length > 0 && ch.ChainStatus.All(x => x.Status == X509ChainStatusFlags.NotTimeValid)) e.Sig = "Signed - signing certificate has expired (normal for older files)";
-                else e.Sig = "Signed - certificate not trusted" + (ch.ChainStatus.Length > 0 ? " (" + ch.ChainStatus[0].Status + ")" : "");
-            }
-        }
-        catch (CryptographicException) { e.Signer = null; e.Sig = e.Path.ToLowerInvariant().StartsWith(winDir) ? "No embedded signature (Windows files are often catalog-signed)" : "Unsigned - no digital signature"; }
-        catch { e.Sig = "Could not check signature"; }
+        var result = Authenticode.Check(e.Path);
+        e.Signer = result.Publisher;
+        e.Sig = result.Label;
     }
-
     public static string Sha256(string path) {
         using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         using (var sha = SHA256.Create()) { var h = sha.ComputeHash(fs); var sb = new StringBuilder(); foreach (byte b in h) sb.Append(b.ToString("x2")); return sb.ToString(); }
@@ -301,7 +287,7 @@ static class LogIO {
             var e = new FlagEvent(); e.Time = PDt(f[1]); int lv; int.TryParse(f[2], out lv); e.Level = lv; e.Name = f[3]; e.Reason = f[4]; e.Key = N(f[5]); e.Path = N(f[6]);
             foreach (var t in f[7].Split(',')) { int pid; if (int.TryParse(t, out pid)) e.Pids.Add(pid); }
             e.Cmd = N(f[8]); e.ParentName = N(f[9]); int pp; int.TryParse(f[10], out pp); e.ParentPid = pp; e.Start = PDt(f[11]);
-            e.Sig = N(f[12]); e.Signer = N(f[13]); e.Company = N(f[14]); e.Desc = N(f[15]); e.Version = N(f[16]); long sz; e.Size = long.TryParse(f[17], out sz) ? sz : -1;
+            e.Sig = "Historical entry - recheck required"; e.Signer = null; e.Company = N(f[14]); e.Desc = N(f[15]); e.Version = N(f[16]); long sz; e.Size = long.TryParse(f[17], out sz) ? sz : -1;
             e.Created = PDt(f[18]); e.Modified = PDt(f[19]); e.Likely = N(f[20]); e.Ctx = N(f[21]);
             if (f[22].Length > 0) e.Reasons.AddRange(f[22].Split('\n'));
             e.SerC = PSer(f[23]); e.SerG = PSer(f[24]); e.Filled = true;
